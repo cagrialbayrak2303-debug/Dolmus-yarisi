@@ -32,7 +32,10 @@ canvas#c{position:fixed;inset:0;width:100%;height:100%;display:block}
 #route .line{position:absolute;left:0;right:0;top:10px;height:3px;background:rgba(16,32,46,.55);border-radius:2px}
 #route .tick{position:absolute;top:6px;width:3px;height:11px;background:#fff;border-radius:2px;transform:translateX(-1px);opacity:.85}
 #route .dot{position:absolute;top:4px;width:15px;height:15px;border-radius:50%;border:2px solid #fff;transform:translateX(-7px)}
-#banner{margin:6px auto 0;width:min(96%,400px);background:var(--cam);border-radius:12px;padding:6px 8px;font-weight:700;font-size:14px;text-align:center;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#trip{display:flex;gap:5px;margin:7px auto 0;width:min(100%,470px)}
+#clock{background:var(--cam);padding:6px;border-radius:10px;font:bold 14px monospace;align-self:center}
+#clock.urgent{background:#ad261f;color:white}
+#banner{flex:1;min-width:0;background:var(--cam);border-radius:12px;padding:6px 8px;font-weight:700;font-size:14px;text-align:center;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 #banner.bell{background:#c62828;animation:nab .5s infinite alternate}
 @keyframes nab{to{transform:scale(1.06)}}
 #chips{display:flex;flex-wrap:wrap;gap:5px;justify-content:center;margin-top:6px}
@@ -55,7 +58,7 @@ canvas#c{position:fixed;inset:0;width:100%;height:100%;display:block}
     <div class="pill" id="compl"><small>ŞİKÂYET</small>○○○</div>
   </div>
   <div id="route"><div class="line"></div></div>
-  <div id="banner">Sıradaki durak</div>
+  <div id="trip"><div id="banner">Sıradaki durak</div><div id="clock" aria-label="Kalan mesai">9:00</div></div>
   <div id="chips"></div>
 </div>
 <div id="toast"></div>
@@ -1106,7 +1109,7 @@ function addWaiting(s,from){
 }
 function newRun(){
   clearRun();setTOD(save.sefer);
-  G.earn=0;G.carried=0;G.compl=0;G.finished=0;G.shake=0;G.t=0;
+  G.remaining=540;G.earn=0;G.carried=0;G.compl=0;G.finished=0;G.shake=0;G.t=0;
   const hard=Math.min(save.sefer,8);
   G.P={s:stopS(0),x:LX[2],lane:2,from:2,v:0,len:BUS,pass:[],passed:0,bt:0,inv:0,horn:0,full:0,bell:-1,g:makeDolmus(0x3f9fd6,0xf2f2f0,0,4,true)};
   const rc=[[0xd9d4c2,0x2a6a3c,-12,1,25.4,1],[0xcfcfcc,0xb52f2b,-30,1,24.4,2]];
@@ -1264,7 +1267,8 @@ function finish(ok){
 }
 function update(dt){
   if(G.state!=='pause')G.t+=dt;
-  if(G.state==='run'&&G.t>540){toast('Mesai bitti!',1800);finish(false);}
+  if(G.state==='run')G.remaining=Math.max(0,G.remaining-dt);
+  if(G.state==='run'&&G.remaining<=0){toast('Mesai bitti!',1800);finish(false);}
   if(toastT>0){toastT-=dt;if(toastT<=0)$('toast').classList.remove('on');}
   if(G.state==='menu'||G.state==='pause'||!G.P)return;
   const P=G.P;
@@ -1274,7 +1278,8 @@ function update(dt){
     if(G.count<=0){G.state='run';$('count').style.display='none';toast('Yolcular bindi. Bas gaza!',1300);}
   }
   const obs=[P].concat(G.R,G.C);
-  stepPlayer(dt,obs);
+  if(G.state!=='end')stepPlayer(dt,obs);
+  else {P.v=Math.max(0,P.v-brakeD()*dt);P.s+=P.v*dt;}
   if(G.state==='end'){
     for(const r of G.R)stepRival(r,dt,obs);stepCars(dt,obs);
     G.endT-=dt;if(G.endT<=0&&!$('ovEnd').classList.contains('on'))showEnd();
@@ -1294,7 +1299,7 @@ function update(dt){
   if(hornHeld){if(G.state!=='run')hornOff();else if(P.horn<=0)horn();}
   fx(dt);
   if(engG&&AC){engG.gain.value=G.state==='run'?.035:.012;eng.frequency.value=48+P.v*3.4;}
-  hud(false);
+  hud(false,dt);
 }
 function fx(dt){
   const P=G.P;
@@ -1363,9 +1368,12 @@ function buildRoute(){
   const cols=['#d9d4c2','#f0f0f0','#3f9fd6'];
   G.dots=cols.map(c=>{const d=document.createElement('div');d.className='dot';d.style.background=c;el.appendChild(d);return d;});
 }
-function hud(force){
-  hudT-=1/60;if(!force&&hudT>0)return;hudT=.08;
+function hud(force,dt=0){
+  hudT-=dt;if(!force&&hudT>0)return;hudT=.08;
   const P=G.P;if(!P)return;
+  const sec=Math.ceil(G.remaining),clock=$('clock');
+  clock.textContent=Math.floor(sec/60)+':'+String(sec%60).padStart(2,'0');
+  clock.classList.toggle('urgent',sec<=60);
   $('money').textContent=(G.earn<0?'−₺':'₺')+Math.abs(G.earn);
   $('load').innerHTML=`<small>YOLCU</small>${P.pass.length}/${cap()}`;
   const rank=1+G.R.filter(r=>r.s>P.s).length;
@@ -1374,9 +1382,19 @@ function hud(force){
   const pos=s=>clamp((s-S0)/(END-S0),0,1)*100+'%';
   G.dots[0].style.left=pos(G.R[0].s);G.dots[1].style.left=pos(G.R[1].s);G.dots[2].style.left=pos(P.s);
   let j=Math.min(N-1,P.passed+1);if(j<N-1&&stopS(j)-P.s<-4&&!P.pass.some(q=>q.dest===j))j++;
-  const d=Math.max(0,Math.round((stopS(j)-P.s)/10)*10),k=P.pass.filter(q=>q.dest===j).length,b=$('banner');
-  if(k&&j<N-1){b.className='bell';b.textContent=d>ZONE?`Müsait bir yerde! ${STOPS[j]} (${k}) · ${d} m`:`${STOPS[j]}: sağda dur, ${k} inecek`;}
-  else{b.className='';b.textContent=j===N-1?`Son durak Harem · ${d} m`:`Sıradaki durak ${STOPS[j]} · ${d} m`;}
+  const dist=stopS(j)-P.s,d=Math.max(0,Math.ceil(dist)),k=P.pass.filter(q=>q.dest===j).length,b=$('banner');
+  b.className='';
+  if(k&&j<N-1){
+    const name=STOPS[j],braking=P.v*P.v/(2*brakeD())+P.v*.55;
+    if(dist < -ZONE)b.textContent=name+' geçildi';
+    else if(zoneIndex(P.s)===j){
+      b.className='bell';
+      b.textContent=name+' · '+(!atCurb(P)?'Sağa yanaş':P.v>=1.2?'Fren yap':'İniş sürüyor')+' ('+k+')';
+    }else if(dist<=braking){
+      b.className='bell';
+      b.textContent=name+' · '+(atCurb(P)?'Fren yap':'Sağa geç, fren yap')+' · '+d+' m';
+    }else b.textContent=name+' · '+k+' inecek · '+d+' m';
+  }else b.textContent=j===N-1?'Son durak Harem · '+d+' m':STOPS[j]+' · '+d+' m';
   const cnt={};for(const q of P.pass)cnt[q.dest]=(cnt[q.dest]||0)+1;
   const key=JSON.stringify(cnt);
   if(key!==lastChips){lastChips=key;P.g.userData.setHeads(P.pass.length);$('chips').innerHTML=Object.keys(cnt).map(Number).sort((a,b)=>a-b).map(i=>`<span class="chip" style="background:${stopCol(i)}">${STOPS[i]} ${cnt[i]}</span>`).join('');}

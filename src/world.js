@@ -1,6 +1,14 @@
 /* ---------- Sahne ---------- */
-const renderer=new THREE.WebGLRenderer({canvas:$('c'),antialias:true,powerPreference:'high-performance'});
-let DPR=Math.min(window.devicePixelRatio||1,2);
+const mobileControls=window.matchMedia('(pointer: coarse)').matches;
+const liteGPU=(navigator.deviceMemory||8)<=4||mobileControls;
+let renderer;
+try{
+  renderer=new THREE.WebGLRenderer({canvas:$('c'),antialias:save.quality==='high'||!liteGPU,powerPreference:'high-performance'});
+}catch(error){
+  $('ovMenu').querySelector('.card').innerHTML='<h2>3D sahne açılamadı</h2><p>WebGL destekleyen bir tarayıcıda oyunu tekrar aç.</p>';
+  return;
+}
+let DPR=Math.min(window.devicePixelRatio||1,liteGPU?1.25:2);
 renderer.setPixelRatio(DPR);
 renderer.outputEncoding=THREE.sRGBEncoding;
 renderer.toneMapping=THREE.ACESFilmicToneMapping;
@@ -84,8 +92,12 @@ const TOD=[
 ];
 const bU={uAmb:{value:new THREE.Color()},uNight:{value:0}};
 const sunDir=new THREE.Vector3(),shR=new THREE.Vector3(),shU=new THREE.Vector3();
+let activeTOD=-1;
 function setTOD(i){
-  const t=TOD[i%TOD.length],e=t.el*Math.PI/180,h=Math.hypot(t.dir[0],t.dir[1]);
+  i%=TOD.length;
+  if(i===activeTOD)return;
+  activeTOD=i;
+  const t=TOD[i],e=t.el*Math.PI/180,h=Math.hypot(t.dir[0],t.dir[1]);
   sunDir.set(t.dir[0]/h*Math.cos(e),Math.sin(e),t.dir[1]/h*Math.cos(e)).normalize();
   skyU.sunDir.value.copy(sunDir);skyU.zen.value.copy(lin(t.zen));skyU.hor.value.copy(lin(t.hor));skyU.gnd.value.copy(lin(t.gnd));
   skyU.sunCol.value.copy(lin(t.sun));skyU.cloudCol.value.copy(lin(t.cloud));skyU.cloudAmt.value=t.ca;
@@ -526,6 +538,10 @@ function wheels(ps,x,r,zf,zr,w,half){
   }
 }
 const plateMat=new THREE.MeshStandardMaterial({map:textTex('GEBZE · HAREM',512,96,'#ffffff','#10202e',62,'#10202e'),roughness:.5});
+const routePlates=Object.fromEntries(Object.entries(ROUTES).map(([key,r])=>[
+  key,textTex(TR(routeName(r)),512,96,'#142633','#f8d475',59,'#f8d475')
+]));
+const routePlate=key=>routePlates[key];
 const numTex=['41 J 1453','41 M 0934','34 M 2710','34 KD 482','41 AB 771','34 TC 906','16 FR 318'].map(t=>nearFade(new THREE.MeshStandardMaterial({map:textTex(t,256,64,'#f4f4f4','#111111',44,'#1a3fa0'),roughness:.5})));
 nearFade(plateMat);
 const busPaints={};
@@ -584,7 +600,25 @@ function makeDolmus(body,stripe,ni,heads,mine){
   mesh(merge([bx(.15,.3,.06,-.86,1.24,2.716),bx(.15,.3,.06,.86,1.24,2.716)]),bl,g,false);g.userData.bl=bl;
   const rb=new THREE.Mesh(new THREE.PlaneGeometry(1.3,.22),mine?own.plate:plateMat);rb.position.set(0,2.06,2.772);g.add(rb);
   const np=new THREE.Mesh(new THREE.PlaneGeometry(.54,.135),mine?own.num:numTex[ni||0]);np.position.set(0,.98,2.722);g.add(np);
-  blob(g,2.5,5.9);scene.add(g);return g;
+  if(mine){
+    const signMat=new THREE.MeshBasicMaterial({map:routePlate(save.route),toneMapped:false});
+    rb.material=signMat;
+    for(const side of [-1,1]){
+      const sign=new THREE.Mesh(new THREE.PlaneGeometry(1.85,.3),signMat);
+      sign.position.set(side*1.07,1.34,.85);
+      sign.rotation.y=side*Math.PI/2;
+      g.add(sign);
+    }
+  }
+  blob(g,2.5,5.9);
+  const localMaterials=[rw.material,sm_,bl];
+  if(mine)localMaterials.push(rb.material);
+  g.userData.dispose=()=>{
+    for(const child of g.children)child.geometry.dispose();
+    for(const material of localMaterials)material.dispose();
+    rear.t.dispose();side.t.dispose();
+  };
+  scene.add(g);return g;
 }
 const CARGEO={};
 function carGeo(t){
@@ -613,7 +647,10 @@ function makeCar(){
   const cg=carGeo(t),c=t==='taksi'?0xe2b400:t==='van'&&Math.random()<.7?0xc9c9c7:carCols[(Math.random()*carCols.length)|0];
   mesh(cg.paint,paint(c),g);mesh(cg.glass,glassMat,g);mesh(cg.misc,miscMat,g);
   const np=new THREE.Mesh(new THREE.PlaneGeometry(.5,.12),numTex[3+((Math.random()*4)|0)]);np.position.set(0,.6,cg.zr+.035);g.add(np);
-  blob(g,2.1,4.7);scene.add(g);return g;
+  blob(g,2.1,4.7);
+  const shadow=g.children[g.children.length-1];
+  g.userData.dispose=()=>{np.geometry.dispose();shadow.geometry.dispose();};
+  scene.add(g);return g;
 }
 
 /* --- Yolcular: incelen uzuvlar, omuz, boyun, dirsekli el sallama --- */
@@ -644,6 +681,37 @@ function makePerson(dest){
   const piv=new THREE.Group();piv.position.set(-.4,1.5,.03);mesh(foreGeo[v],matteMat,piv,true,false);g.add(piv);g.userData.arm=piv;
   const sc=rnd(.95,1.08);g.scale.set(sc,sc*rnd(.98,1.03),sc);g.rotation.y=rnd(-.2,.55);
   scene.add(g);return g;
+}
+
+/* Her bölge için yol kenarında küçük bir dükkân. */
+{
+  const shops=[
+    {stop:1,offset:62,name:'ÇAYIROVA BÜFE',ink:'#264961',color:0x345d75},
+    {stop:3,offset:57,name:'İÇMELER FIRINI',ink:'#984629',color:0xa35039},
+    {stop:5,offset:55,name:'KARTAL ÇAY BAHÇESİ',ink:'#2a5548',color:0x387463},
+    {stop:7,offset:62,name:'MALTEPE MANAV',ink:'#415a33',color:0x526b3a},
+    {stop:9,offset:57,name:'BOSTANCI SİMİTÇİSİ',ink:'#883c39',color:0x9d4842},
+    {stop:12,offset:57,name:'ÜSKÜDAR BÜFE',ink:'#284452',color:0x3e6476}
+  ];
+  for(const shop of shops){
+    const z=-(stopS(shop.stop)+shop.offset), x=9.85;
+    const parts=[
+      bx(2.8,2.65,4.7,x,1.48,z,shop.color),
+      bx(3.0,.16,4.95,x,2.87,z,0xd4cbb9),
+      bx(.04,1.16,3.15,x-1.42,1.42,z,0x213442),
+      bx(.38,.17,3.25,x-1.59,.79,z,0xccb593),
+      bx(.045,.9,.06,x-1.45,1.42,z,0xc5b08f)
+    ];
+    for(let i=0;i<10;i++){
+      parts.push(bx(1.0,.08,.36,x-1.82,2.06,z+(i-4.5)*.36,i%2?0xe9ddbc:shop.color,0,0,.18));
+    }
+    mesh(merge(parts),matteMat,null,false);
+    const signMat=new THREE.MeshBasicMaterial({map:textTex(shop.name,512,96,shop.ink,'#fff2d7',60),toneMapped:false});
+    const sign=new THREE.Mesh(new THREE.PlaneGeometry(3.75,.63),signMat);
+    sign.rotation.y=-Math.PI/2;
+    sign.position.set(x-1.42,2.51,z);
+    scene.add(sign);
+  }
 }
 
 /* --- Ufuk: alçak tepeler, karşı kıyı silüeti --- */
@@ -864,7 +932,26 @@ function setPost(on){
   const ok=on&&renderer.capabilities.isWebGL2&&!!(gl.getExtension('EXT_color_buffer_float')||gl.getExtension('EXT_color_buffer_half_float'));
   const changed=ok!==POST.on;POST.on=ok;
   renderer.toneMapping=ok?THREE.NoToneMapping:THREE.ACESFilmicToneMapping;
-  if(ok)postSize();else renderer.setRenderTarget(null);
+  if(ok)postSize();
+  else {
+    renderer.setRenderTarget(null);
+    for(const target of [rtMain,rtA,rtB,rtC,rtD,rtE,rtF])target?.dispose();
+    rtMain=rtA=rtB=rtC=rtD=rtE=rtF=null;
+  }
   if(changed)refreshMaterials();
 }
-postReady=true;setPost(true);resize();
+postReady=true;
+function applyQuality(level){
+  DPR=Math.min(window.devicePixelRatio||1,level==='low'?1:level==='high'?2:(liteGPU?1.25:1.75));
+  renderer.setPixelRatio(DPR);
+  const shadowSize=level==='high'?2048:1024;
+  if(sun.shadow.mapSize.x!==shadowSize){
+    sun.shadow.map?.dispose();
+    sun.shadow.map=null;
+    sun.shadow.mapSize.set(shadowSize,shadowSize);
+  }
+  sun.castShadow=level!=='low';
+  setPost(renderer.capabilities.isWebGL2&&(level==='high'||(level==='auto'&&!liteGPU)));
+  resize();
+}
+applyQuality(save.quality);

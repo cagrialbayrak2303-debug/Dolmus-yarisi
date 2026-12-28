@@ -1,0 +1,365 @@
+/* ---------- Oyun durumu ---------- */
+const G={tod:null,state:'menu',t:0,W:[],C:[],R:[],O:[],P:null,earn:0,carried:0,compl:0,finished:0,shake:0,count:0};
+const input={brake:false};
+let toastT=0;
+function toast(msg,ms){const el=$('toast');el.textContent=msg;el.classList.add('on');toastT=(ms||1400)/1000;}
+function fl(msg){const d=document.createElement('div');d.className='fl';d.textContent=msg;d.style.left=(50+rnd(-12,12))+'%';document.body.appendChild(d);setTimeout(()=>d.remove(),1000);}
+function clearRun(){
+  for(const a of[G.W,G.C,G.R,G.O])for(const o of a)scene.remove(o.g);
+  if(G.P)scene.remove(G.P.g);
+  G.W=[];G.C=[];G.R=[];G.O=[];G.P=null;
+}
+function addWaiting(s,from){
+  const left=N-1-from,dest=from+1+Math.min(left-1,Math.floor(Math.pow(Math.random(),1.5)*left));
+  for(let k=0;k<12&&G.W.some(w=>Math.abs(w.s-s)<.8);k++)s+=.85;
+  const g=makePerson(dest);g.position.set(rnd(6.1,6.9),.16,-s);
+  G.W.push({s,dest,g,gone:false,ph:Math.random()*6,rv:Math.random()<.55});
+}
+function newRun(){
+  clearRun();setTOD(save.sefer);
+  G.earn=0;G.carried=0;G.compl=0;G.finished=0;G.shake=0;G.t=0;
+  const hard=Math.min(save.sefer,8);
+  G.P={s:stopS(0),x:LX[2],lane:2,from:2,v:0,len:BUS,pass:[],passed:0,bt:0,inv:0,horn:0,full:0,bell:-1,g:makeDolmus(0xd9a300,0x10202e,0,4,true)};
+  const rc=[[0x2a68b8,0xd8d8d6,-12,1,25.4,1],[0xcfcfcc,0xb52f2b,-30,1,24.4,2]];
+  for(const r of rc)G.R.push({s:stopS(0)+r[2],x:LX[r[3]],lane:r[3],v:0,cr:r[4]+hard*.45,len:BUS,load:0,cap:9,stop:0,next:1,did:false,fin:false,lc:0,g:makeDolmus(r[0],r[1],r[5],3),bl:0,hd:-1});
+  for(let i=0;i<N-1;i++){
+    const k=i===0?4:2+((Math.random()*3)|0);
+    const off=i===0?0:rnd(-3,3);for(let j=0;j<k;j++)addWaiting(stopS(i)+off+(j-(k-1)/2)*1.15+rnd(-.12,.12),i);
+    const m=2+((Math.random()*2)|0);
+    for(let j=0;j<m;j++)addWaiting(stopS(i)+rnd(60,SEG-70),i);
+  }
+  let s=110;const dens=1-Math.min(.3,hard*.04);
+  while(s<END-30){
+    const r=Math.random(),lane=r<.42?0:r<.84?1:2,v0=lane===0?rnd(15,18):lane===1?rnd(12,15):rnd(9,12);
+    G.C.push({s,x:LX[lane],lane,v:v0,v0,len:4.2,g:makeCar()});s+=rnd(24,50)*dens;
+  }
+  for(let i=0;i<18;i++){const g=makeCar(),ln=i%3;G.O.push({s:30+(i/3|0)*rnd(50,62)+ln*17,ln,x:[-8.5,-12,-15.5][ln],v:[21,19,16.5][ln]+rnd(-.6,.6),g});g.rotation.y=Math.PI;}
+  buildRoute();lastChips='~';
+  G.state='count';G.count=2.6;
+  ['hud','cl','cr','bPause'].forEach(id=>$(id).style.display=id==='hud'||id==='bPause'?'block':'flex');
+  $('count').style.display='flex';
+  hud(true);
+}
+
+/* ---------- Güncelleme ---------- */
+const atCurb=o=>Math.abs(o.x-LX[2])<.55;
+function zoneIndex(s){const i=Math.round((s-S0)/SEG);return i>=0&&i<N&&Math.abs(s-stopS(i))<=ZONE?i:-1;}
+function freeLane(self,lane,back,fwd,obs){
+  for(const o of obs){if(o===self)continue;if(Math.abs(o.x-LX[lane])<2){const d=o.s-self.s;if(d>-back&&d<fwd)return false;}}
+  return true;
+}
+function gapAhead(self,obs){
+  let best=1e9,bo=null;
+  for(const o of obs){if(o===self||o.s<=self.s)continue;if(Math.abs(o.x-self.x)<1.9){const g=o.s-self.s-(o.len+self.len)/2;if(g<best){best=g;bo=o;}}}
+  return [best,bo];
+}
+function stepPlayer(dt,obs){
+  const P=G.P,mx=maxV();
+  if(G.state==='run'){
+    if(input.brake)P.v=Math.max(0,P.v-brakeD()*dt);
+    else P.v=Math.min(mx,P.v+accel()*(1-.65*P.v/mx)*dt);
+  }else P.v=Math.max(0,P.v-Math.max(brakeD(),P.v*P.v/(2*Math.max(1,RAMP0-4-P.s)))*dt);
+  P.s+=P.v*dt;
+  const dx=LX[P.lane]-P.x,st=10*dt;P.x+=Math.abs(dx)<st?dx:Math.sign(dx)*st;
+  P.inv-=dt;P.horn-=dt;P.full-=dt;
+  // çarpışma
+  for(const o of obs){
+    if(o===P)continue;const dz=o.s-P.s,L=(o.len+BUS)/2;
+    if(Math.abs(dz)<L&&Math.abs(o.x-P.x)<1.9){
+      if(Math.abs(P.x-LX[P.lane])>.8&&Math.abs(dz)<L-.7&&P.from!==P.lane){P.lane=P.from;if(P.inv<=0){P.inv=.6;G.shake=.15;buzz(30);toast('Şerit dolu!',700);}}
+      else if(dz>0){
+        const rel=P.v-o.v;P.s=o.s-L-.02;P.v=Math.max(0,Math.min(P.v,o.v)*(rel>5?.6:1));
+        if(rel>5&&P.inv<=0){for(let k=0;k<14;k++)emit(P.x+rnd(-.9,.9),rnd(.4,1.4),-P.s-2.5,rnd(-2,2),rnd(.5,2.5),rnd(-1,3),rnd(.6,1.1),.6,.4,rnd(.5,.9));P.inv=1.2;G.shake=.4;sCrash();buzz(120);G.earn-=20;toast('Çarptın! −₺20');}
+      }else{o.s=P.s-L-.02;o.v=Math.min(o.v,P.v);}
+    }
+  }
+  // iniş - biniş
+  P.bt-=dt;
+  if(atCurb(P)&&P.v<1.2&&P.bt<=0){
+    let done=false;const zi=zoneIndex(P.s);
+    if(zi>0){
+      const k=P.pass.findIndex(q=>q.dest===zi);
+      if(k>=0){const q=P.pass.splice(k,1)[0],f=fare(q.from,q.dest);G.earn+=f;G.carried++;sCoin();fl('+₺'+f);P.bt=.2;done=true;}
+    }
+    if(!done){
+      const w=G.W.find(w=>!w.gone&&Math.abs(w.s-P.s)<5.5);
+      if(w){
+        if(P.pass.length<cap()){w.gone=true;scene.remove(w.g);P.pass.push({dest:w.dest,from:Math.max(0,Math.floor((w.s-S0+ZONE)/SEG))});sBoard();P.bt=.28;}
+        else if(P.full<=0){toast('Dolu! Yer yok');P.full=2.5;}
+      }
+    }
+  }
+  // kaçırılan durak
+  while(P.passed<N-2&&P.s>stopS(P.passed+1)+ZONE+3){
+    P.passed++;const k=P.pass.filter(q=>q.dest===P.passed).length;
+    if(k){
+      P.pass=P.pass.filter(q=>q.dest!==P.passed);G.compl++;sBad();buzz(200);G.shake=.3;
+      toast(`${STOPS[P.passed]} kaçtı! ${k} yolcu para vermedi`,2200);
+      if(G.compl>=3){finish(false);return;}
+    }
+  }
+  // zil
+  const j=P.passed+1,d=stopS(j)-P.s;
+  if(j<N-1&&d<230&&d>ZONE&&P.bell!==j&&P.pass.some(q=>q.dest===j)){P.bell=j;sBell();}
+  if(G.state==='run'&&P.s>=END-ZONE){
+    for(const q of P.pass){G.earn+=fare(q.from,q.dest);G.carried++;}
+    if(P.pass.length)sCoin();P.pass=[];finish(true);
+  }
+}
+function stepRival(r,dt,obs){
+  if(r.fin)return;
+  let vt=r.cr,want=1;r.lc-=dt;
+  const lead=r.s-G.P.s;if(lead<-150)vt+=2.2;else if(lead>130)vt-=1.8;
+  if(G.state==='count')vt=0;
+  if(r.stop>0){vt=0;want=r.lane;if(r.v<.6)r.stop-=dt;}
+  else{
+    const ds=stopS(r.next)-r.s;let busy=false;
+    if(r.next<N-1&&r.load>=2&&!r.did&&ds<75&&ds>-4){
+      busy=true;want=2;vt=Math.min(vt,Math.sqrt(Math.max(0,18*(ds-1))));
+      if(ds<3.5&&r.v<3&&atCurb(r)){r.load-=Math.ceil(r.load*.45);r.stop=1.1;r.did=true;}
+    }
+    if(!busy&&r.load<r.cap&&!r.done){
+      let w=null;for(const q of G.W){if(q.gone||!q.rv)continue;const d=q.s-r.s;if(d>1&&d<65&&(!w||q.s<w.s))w=q;}
+      if(w){
+        const d=w.s-r.s;want=2;vt=Math.min(vt,Math.sqrt(Math.max(0,18*(d-1.5))));
+        if(d<3.6&&r.v<3&&atCurb(r)){
+          w.gone=true;scene.remove(w.g);r.load++;r.stop=.55;
+          if(Math.abs(r.s-G.P.s)<55&&G.state==='run')toast('Rakip kaptı!',900);
+        }
+      }
+    }
+    if(ds<-(ZONE+2)&&r.next<N-1){r.next++;r.did=false;}
+  }
+  const ga=gapAhead(r,obs),gap=ga[0],o=ga[1];
+  if(o&&gap<18){
+    if(o.v<r.v-.5||gap<6){
+      for(const c of[1,0,2]){if(Math.abs(c-r.lane)===1&&freeLane(r,c,9,16,obs)){if(r.stop<=0&&r.lc<=0&&!(want===2&&r.lane===2&&gap>8)){r.lane=c;r.lc=1.2;}break;}}
+    }
+    vt=Math.min(vt,Math.max(0,o.v+(gap-(o===G.P?13:4))*1.1));
+  }else if(r.lane!==want&&r.stop<=0){
+    const c=r.lane+Math.sign(want-r.lane);if(r.lc<=0&&freeLane(r,c,8,30,obs)){r.lane=c;r.lc=1.2;}
+  }
+  r.v+=clamp(vt-r.v,-13*dt,8*dt);if(r.v<0)r.v=0;r.s+=r.v*dt;
+  const dx=LX[r.lane]-r.x,st=7*dt;r.x+=Math.abs(dx)<st?dx:Math.sign(dx)*st;
+  if(r.s>=END-ZONE&&!r.done){r.done=true;G.finished++;}
+  if(r.s>RAMP1+7.5){r.fin=true;r.g.visible=false;r.s=END+500;r.x=99;}
+}
+function stepCars(dt,obs){
+  for(const c of G.C){
+    if(c.dead)continue;
+    if(c.s>RAMP1+7.5){c.dead=true;c.g.visible=false;c.s=END+900;c.x=99;continue;}
+    const ga=gapAhead(c,obs);let vt=c.v0;
+    if(ga[1]&&ga[0]<22)vt=Math.min(vt,Math.max(0,ga[1].v+(ga[0]-5)*.9));
+    c.v+=clamp(vt-c.v,-13*dt,4*dt);if(c.v<0)c.v=0;c.s+=c.v*dt;
+    const dx=LX[c.lane]-c.x,st=5*dt;c.x+=Math.abs(dx)<st?dx:Math.sign(dx)*st;
+  }
+}
+function horn(){
+  const P=G.P;if(G.state!=='run'||P.horn>0)return;
+  P.horn=hornCd();sHorn();
+  const obs=[P].concat(G.R,G.C);
+  for(const c of G.C){
+    const d=c.s-P.s;
+    if(d>0&&d<55&&Math.abs(c.x-P.x)<1.9){
+      const opts=c.lane===1?[0,2]:[1];
+      for(const l of opts)if(l!==P.lane&&freeLane(c,l,7,9,obs)){c.lane=l;break;}
+    }
+  }
+}
+function finish(ok){
+  if(G.state==='end')return;
+  G.state='end';G.endOk=ok;G.endT=1.1;
+  const rank=1+G.finished,bonus=ok?[200,80,0][rank-1]:0;
+  G.rank=rank;G.bonus=bonus;
+  save.bank=Math.max(0,save.bank+G.earn+bonus);if(ok)save.sefer++;if(G.earn+bonus>save.best)save.best=G.earn+bonus;persist();
+}
+function update(dt){
+  if(G.state!=='pause')G.t+=dt;
+  if(G.state==='run'&&G.t>540){toast('Mesai bitti!',1800);finish(false);}
+  if(toastT>0){toastT-=dt;if(toastT<=0)$('toast').classList.remove('on');}
+  if(G.state==='menu'||G.state==='pause'||!G.P)return;
+  const P=G.P;
+  if(G.state==='count'){
+    G.count-=dt;const n=Math.ceil(G.count/.85);
+    $('count').textContent=n>0?n:'';
+    if(G.count<=0){G.state='run';$('count').style.display='none';toast('Yolcular bindi. Bas gaza!',1300);}
+  }
+  const obs=[P].concat(G.R,G.C);
+  stepPlayer(dt,obs);
+  if(G.state==='end'){
+    for(const r of G.R)stepRival(r,dt,obs);stepCars(dt,obs);
+    G.endT-=dt;if(G.endT<=0&&!$('ovEnd').classList.contains('on'))showEnd();
+  }else{
+    for(const r of G.R)stepRival(r,dt,obs);
+    stepCars(dt,obs);
+  }
+  for(const o of G.O){o.s-=o.v*dt;if(o.s<P.s-40){let far=P.s+rnd(330,420);for(const q of G.O)if(q!==o&&q.ln===o.ln&&q.s+22>far)far=q.s+rnd(22,60);o.s=far;}}
+  // konumlar
+  P.g.position.set(P.x,rampY(P.s),-P.s);
+  P.g.userData.bl.emissiveIntensity=(input.brake||G.state!=='run')?7:.5;
+  for(const r of G.R)if(!r.fin){r.g.position.set(r.x,rampY(r.s),-r.s);r.g.rotation.x=r.s>RAMP0&&r.s<RAMP1?-RAMPA:0;r.g.userData.bl.emissiveIntensity=(r.stop>0||r.v<r.pv-.02)?7:.5;r.pv=r.v;if(r.hd!==r.load){r.hd=r.load;r.g.userData.setHeads(r.load);}}
+  for(const c of G.C){const d=c.s-P.s;c.g.visible=!c.dead&&d>-40&&d<540;if(c.g.visible){c.g.position.set(c.x,rampY(c.s),-c.s);c.g.rotation.x=c.s>RAMP0&&c.s<RAMP1?-RAMPA:0;}}
+  for(const o of G.O){o.g.visible=o.s<RAMP1+7&&o.s-P.s<560;o.g.position.set(o.x,rampY(o.s),-o.s);o.g.rotation.x=o.s>RAMP0&&o.s<RAMP1?-RAMPA:0;}
+  for(const w of G.W){if(w.gone)continue;const d=w.s-P.s;w.g.visible=d>-25&&d<420;if(w.g.visible&&d<120)w.g.userData.arm.rotation.z=.12+Math.sin(G.t*8+w.ph)*.42;}
+  labels();
+  fx(dt);
+  if(engG&&AC){engG.gain.value=G.state==='run'?.035:.012;eng.frequency.value=48+P.v*3.4;}
+  hud(false);
+}
+function fx(dt){
+  const P=G.P;
+  if(G.state==='run'||G.state==='end'){
+    const acc=!input.brake&&G.state==='run'&&P.v<maxV()*.97,hard=acc&&P.v<9,rate=hard?30:acc?9:3;
+    if(Math.random()<rate*dt)emit(P.x-.62,.36,-P.s+2.8,rnd(-.5,.5),rnd(.5,1.1),.8+P.v*.3,rnd(.8,1.3),hard?.22:.15,hard?.26:.13,rnd(.35,.6));
+    if(input.brake&&P.v>10&&Math.random()<34*dt)for(const sx of[-.86,.86])emit(P.x+sx,.12,-P.s+1.5,rnd(-.6,.6)+sx*.5,rnd(.2,.6),P.v*.3,rnd(.5,.8),.3,.16,rnd(1.1,1.5));
+    for(const r of G.R){if(r.fin||Math.abs(r.s-P.s)>130)continue;const ra=r.v>(r.pv2||0)+.01;r.pv2=r.v;if(ra&&Math.random()<(r.v<9?24:6)*dt)emit(r.x-.62,.36+rampY(r.s),-r.s+2.8,rnd(-.5,.5),rnd(.5,1.1),.8+r.v*.3,rnd(.8,1.2),.2,.22,rnd(.35,.6));}
+  }
+  stepParticles(dt,G.t);
+}
+/* yolcu etiketleri: ekrana izdüşürülür; aynı durağa gidenler birleşir, üst üste binmez, ekrandan taşmaz */
+const labPool=[],_lp=new THREE.Vector3();
+function labels(){
+  const P=G.P,box=$('labs'),W=window.innerWidth,H=window.innerHeight,list=[];
+  if(G.state==='run'||G.state==='count'){
+    for(const w of G.W){if(w.gone)continue;const d=w.s-P.s;if(d<-3||d>105)continue;
+      const prev=list.find(q=>q.dest===w.dest&&Math.abs(q.s-w.s)<5);if(prev){prev.n++;continue;}
+      list.push({s:w.s,x:w.g.position.x,dest:w.dest,n:1,d});}
+    list.sort((a,b)=>a.d-b.d);
+  }
+  const placed=[];let k=0;
+  for(const q of list){
+    if(k>=6)break;
+    _lp.set(q.x,2.25,-q.s).project(cam);if(_lp.z>1)continue;
+    let sx=(_lp.x*.5+.5)*W,sy=(-_lp.y*.5+.5)*H;const sc=clamp(1.25-q.d/110,.78,1.1),tw=(STOPS[q.dest].length*8.6+(q.n>1?40:20))*sc,th=24*sc;
+    sx=clamp(sx,tw/2+4,W-tw/2-4);
+    let bumps=0;for(let it=0;it<8;it++){const hit=placed.find(o=>Math.abs(o.x-sx)<(o.w+tw)/2+3&&Math.abs(o.y-sy)<(o.h+th)/2+2);if(!hit)break;sy=hit.y-(hit.h+th)/2-3;bumps++;}
+    if(bumps>2||sy<230||sy>H-150)continue;
+    placed.push({x:sx,y:sy,w:tw,h:th});
+    let el=labPool[k];if(!el){el=document.createElement('div');el.className='lab';box.appendChild(el);labPool.push(el);}
+    const txt=TR(STOPS[q.dest])+(q.n>1?' ×'+q.n:'');if(el._t!==txt){el._t=txt;el.textContent=txt;el.style.background=stopCol(q.dest);}
+    el.style.display='block';el.style.transform=`translate(${sx.toFixed(1)}px,${(sy-6).toFixed(1)}px) translate(-50%,-100%) scale(${sc.toFixed(2)})`;k++;
+  }
+  for(;k<labPool.length;k++)labPool[k].style.display='none';
+}
+function render(){
+  const P=G.P,s=P?P.s:stopS(0)+60+(G.t*7)%900,x=P?P.x:0;
+  let sx=0,sy=0;if(G.shake>0){G.shake-=1/60;sx=rnd(-.25,.25);sy=rnd(-.15,.15);}
+  const port=cam.aspect<1;
+  cam.position.set(x*.8+sx,(port?5.3:4.4)+sy,-s+(port?12.5:11));
+  cam.lookAt(x*.8+.8,port?1.7:1.5,-s-(port?13:18));cam.updateMatrixWorld();
+  sky.position.copy(cam.position);skyU.time.value=G.t;
+  aimSun(0,-s-48);
+  seaU.uT.value=G.t;
+  drawFrame();
+}
+/* kare süresi uzarsa kaliteyi kademeli düşür */
+let qT=0,qN=0,qL=0;
+function quality(dt){
+  if(G.state!=='run'||window.__noLoop)return;qT+=dt;qN++;
+  if(qT<2.5)return;const avg=qT/qN;qT=0;qN=0;
+  if(avg<1/40||qL>=5)return;qL++;
+  if(qL===1){DPR=Math.min(DPR,1.5);renderer.setPixelRatio(DPR);resize();}
+  else if(qL===2){setPost(false);setTOD(save.sefer);}
+  else if(qL===3){sun.shadow.mapSize.set(1024,1024);if(sun.shadow.map){sun.shadow.map.dispose();sun.shadow.map=null;}}
+  else if(qL===4){DPR=1;renderer.setPixelRatio(DPR);resize();}
+  else{sun.castShadow=false;}
+}
+
+/* ---------- HUD ---------- */
+let hudT=0,lastChips='';
+function buildRoute(){
+  const el=$('route');el.querySelectorAll('.tick,.dot').forEach(e=>e.remove());
+  for(let i=0;i<N;i++){const t=document.createElement('div');t.className='tick';t.style.left=(i/(N-1)*100)+'%';el.appendChild(t);}
+  const cols=['#2f7fd8','#f0f0f0','#f4b400'];
+  G.dots=cols.map(c=>{const d=document.createElement('div');d.className='dot';d.style.background=c;el.appendChild(d);return d;});
+}
+function hud(force){
+  hudT-=1/60;if(!force&&hudT>0)return;hudT=.08;
+  const P=G.P;if(!P)return;
+  $('money').textContent=(G.earn<0?'−₺':'₺')+Math.abs(G.earn);
+  $('load').innerHTML=`<small>YOLCU</small>${P.pass.length}/${cap()}`;
+  const rank=1+G.R.filter(r=>r.s>P.s).length;
+  $('rank').innerHTML=`<small>SIRA</small>${rank}/3`;
+  $('compl').innerHTML='<small>ŞİKÂYET</small>'+'●'.repeat(G.compl)+'○'.repeat(Math.max(0,3-G.compl));
+  const pos=s=>clamp((s-S0)/(END-S0),0,1)*100+'%';
+  G.dots[0].style.left=pos(G.R[0].s);G.dots[1].style.left=pos(G.R[1].s);G.dots[2].style.left=pos(P.s);
+  let j=Math.min(N-1,P.passed+1);if(j<N-1&&stopS(j)-P.s<-4&&!P.pass.some(q=>q.dest===j))j++;
+  const d=Math.max(0,Math.round((stopS(j)-P.s)/10)*10),k=P.pass.filter(q=>q.dest===j).length,b=$('banner');
+  if(k&&j<N-1){b.className='bell';b.textContent=d>ZONE?`Müsait bir yerde! ${STOPS[j]} (${k}) · ${d} m`:`${STOPS[j]}: sağda dur, ${k} inecek`;}
+  else{b.className='';b.textContent=j===N-1?`Son durak Harem · ${d} m`:`Sıradaki durak ${STOPS[j]} · ${d} m`;}
+  const cnt={};for(const q of P.pass)cnt[q.dest]=(cnt[q.dest]||0)+1;
+  const key=JSON.stringify(cnt);
+  if(key!==lastChips){lastChips=key;P.g.userData.setHeads(P.pass.length);$('chips').innerHTML=Object.keys(cnt).map(Number).sort((a,b)=>a-b).map(i=>`<span class="chip" style="background:${stopCol(i)}">${STOPS[i]} ${cnt[i]}</span>`).join('');}
+  $('bHorn').classList.toggle('cd',P.horn>0);
+}
+
+/* ---------- Ekranlar ---------- */
+const show=id=>{['ovMenu','ovGar','ovEnd','ovPause'].forEach(o=>$(o).classList.toggle('on',o===id));};
+function hideGameUi(){['hud','cl','cr','bPause','count'].forEach(id=>$(id).style.display='none');labPool.forEach(e=>e.style.display='none');}
+function menu(){G.state='menu';clearRun();setTOD(save.sefer);hideGameUi();$('mKasa').textContent=`Kasa: ₺${save.bank}`+(save.sefer?` · ${save.sefer} sefer`:'');show('ovMenu');}
+let garBack='ovMenu';
+function garage(from){
+  garBack=from;$('gKasa').textContent=`Kasa: ₺${save.bank}`;
+  $('gList').innerHTML=Object.keys(UPG).map(k=>{
+    const u=UPG[k],lv=save.up[k],full=lv>=u.max,c=COST[lv];
+    return `<div class="up"><div class="t"><b>${u.ad}</b><span>${u.acik}</span><div class="lv">${'■'.repeat(lv)}${'□'.repeat(u.max-lv)}</div></div><button data-k="${k}" ${full||save.bank<c?'disabled':''}>${full?'Tam':'₺'+c}</button></div>`;
+  }).join('');
+  show('ovGar');
+}
+$('gList').addEventListener('click',e=>{
+  const k=e.target&&e.target.dataset&&e.target.dataset.k;if(!k)return;
+  const lv=save.up[k],c=COST[lv];if(lv>=UPG[k].max||save.bank<c)return;
+  save.bank-=c;save.up[k]++;persist();audioInit();sCoin();garage(garBack);
+});
+function showEnd(){
+  hideGameUi();
+  $('eTitle').textContent=G.endOk?"Harem'e vardın":G.compl>=3?'Sefer yarıda kaldı':'Mesai bitti';
+  const rows=[['Taşınan yolcu',G.carried],['Yol parası','₺'+G.earn]];
+  if(G.endOk)rows.push([`Varış sırası: ${G.rank}.`,'+₺'+G.bonus]);else if(G.compl>=3)rows.push(['Üç şikâyet','Hat durduruldu']);
+  rows.push(['Şikâyet',G.compl]);
+  $('eRows').innerHTML=rows.map(r=>`<div class="sat"><span>${r[0]}</span><b>${r[1]}</b></div>`).join('')+`<div class="sat top"><span>Kasa</span><b>₺${save.bank}</b></div>`;
+  show('ovEnd');
+}
+function go(){audioInit();show('');newRun();}
+$('mGo').onclick=go;$('eGo').onclick=go;
+$('mGar').onclick=()=>garage('ovMenu');$('eGar').onclick=()=>garage('ovEnd');
+$('gBack').onclick=()=>{if(garBack==='ovEnd')showEnd();else menu();};
+function pause(){if(G.state==='run'||G.state==='count'){G.prev=G.state;G.state='pause';input.brake=false;$('bBrake').classList.remove('dn');show('ovPause');}}
+$('bPause').onclick=pause;
+$('pGo').onclick=()=>{G.state=G.prev||'run';show('');};
+$('pMenu').onclick=()=>{save.bank=Math.max(0,save.bank+G.earn);persist();menu();};
+
+/* ---------- Kontroller ---------- */
+function lane(d){const P=G.P;if(!P||G.state!=='run')return;const nl=clamp(P.lane+d,0,2);if(nl!==P.lane){P.from=P.lane;P.lane=nl;}}
+function press(el,fn){el.addEventListener('pointerdown',e=>{e.preventDefault();fn();});}
+press($('bL'),()=>lane(-1));press($('bR'),()=>lane(1));press($('bHorn'),horn);
+const bb=$('bBrake');
+bb.addEventListener('pointerdown',e=>{e.preventDefault();try{bb.setPointerCapture(e.pointerId);}catch(_){}input.brake=true;bb.classList.add('dn');});
+['pointerup','pointercancel','lostpointercapture'].forEach(n=>bb.addEventListener(n,()=>{input.brake=false;bb.classList.remove('dn');}));
+let swX=null;const cv=$('c');
+cv.addEventListener('pointerdown',e=>{swX=e.clientX;});
+cv.addEventListener('pointerup',e=>{if(swX!==null){const dx=e.clientX-swX;if(Math.abs(dx)>28)lane(Math.sign(dx));}swX=null;});
+window.addEventListener('keydown',e=>{
+  if(e.repeat)return;const k=e.key.toLowerCase();
+  if(k==='arrowleft'||k==='a')lane(-1);else if(k==='arrowright'||k==='d')lane(1);
+  else if(k===' '||k==='arrowdown'||k==='s'){input.brake=true;e.preventDefault();}
+  else if(k==='h'||k==='arrowup'||k==='w')horn();
+});
+window.addEventListener('keyup',e=>{const k=e.key.toLowerCase();if(k===' '||k==='arrowdown'||k==='s')input.brake=false;});
+document.addEventListener('contextmenu',e=>e.preventDefault());
+document.addEventListener('dblclick',e=>e.preventDefault());
+document.addEventListener('visibilitychange',()=>{if(document.hidden)pause();});
+
+/* ---------- Döngü ---------- */
+let last=0,lastRaw=0;
+function frame(t){
+  const dt=Math.min(.05,(t-last)/1000||0);last=t;
+  update(dt);render();quality((t-lastRaw)/1000||0);lastRaw=t;
+  if(!window.__noLoop)requestAnimationFrame(frame);
+}
+window.__game={scene,cam,renderer,setTOD,G,save,update,render,newRun,input,lane,horn,stopS,END,STOPS};
+menu();requestAnimationFrame(frame);
+})();
+</script>
+</body>
+</html>

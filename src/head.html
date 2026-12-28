@@ -1,0 +1,185 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<title>Dolmuş Yarışı</title>
+<meta name="claude:search" content="Dolmuş Yarışı, Gebze–Harem hattında geçen 3D bir dolmuş yarış oyunu. Oyuncu şerit değiştirip rakip dolmuşlardan önce yolcu toplar, yolcuları inecekleri durakta bırakır ve kazandığı parayla aracını güçlendirir. Üç şeritli yol, duraklar ve trafik içeren bir minibüs sürüş ve yolcu taşıma oyunu.">
+<style>
+:root{--ink:#10202e;--sari:#f4b400;--mavi:#2f7fd8;--kirmizi:#e04545;--cam:rgba(16,32,46,.72)}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;height:100%;overflow:hidden;background:#bfd6e6;font-family:system-ui,-apple-system,"Segoe UI",Roboto,Arial,sans-serif;color:#fff;touch-action:none;user-select:none;-webkit-user-select:none;overscroll-behavior:none}
+canvas#c{position:fixed;inset:0;width:100%;height:100%;display:block}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+
+<style>
+#hud{position:fixed;left:0;right:0;top:0;padding:calc(env(safe-area-inset-top) + 8px) 10px 0;pointer-events:none;display:none}
+.row{display:flex;gap:6px;align-items:center;justify-content:space-between}
+.pill{background:var(--cam);border-radius:12px;padding:6px 10px;font-weight:700;font-size:15px;white-space:nowrap}
+.pill small{font-weight:600;opacity:.75;font-size:11px;margin-right:4px}
+#route{position:relative;height:22px;margin:8px 4px 0;background:rgba(16,32,46,.62);border-radius:11px;box-shadow:0 0 0 5px rgba(16,32,46,.62)}
+#route .line{position:absolute;left:0;right:0;top:10px;height:3px;background:rgba(16,32,46,.55);border-radius:2px}
+#route .tick{position:absolute;top:6px;width:3px;height:11px;background:#fff;border-radius:2px;transform:translateX(-1px);opacity:.85}
+#route .dot{position:absolute;top:4px;width:15px;height:15px;border-radius:50%;border:2px solid #fff;transform:translateX(-7px)}
+#banner{margin:6px auto 0;width:min(96%,400px);background:var(--cam);border-radius:12px;padding:6px 8px;font-weight:700;font-size:14px;text-align:center;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#banner.bell{background:#c62828;animation:nab .5s infinite alternate}
+@keyframes nab{to{transform:scale(1.06)}}
+#chips{display:flex;flex-wrap:wrap;gap:5px;justify-content:center;margin-top:6px}
+.chip{border-radius:10px;padding:3px 8px;font-size:12px;font-weight:700;border:1.5px solid rgba(255,255,255,.8)}
+#toast{position:fixed;left:50%;top:calc(env(safe-area-inset-top) + 196px);transform:translateX(-50%);background:rgba(16,32,46,.85);padding:9px 16px;border-radius:14px;font-weight:800;font-size:17px;opacity:0;transition:opacity .25s;pointer-events:none;text-align:center;max-width:90%}
+#toast.on{opacity:1}
+.fl{position:fixed;left:50%;top:50%;font-weight:900;font-size:24px;color:#ffe27a;text-shadow:0 2px 0 #10202e;pointer-events:none;animation:ucus 1s ease-out forwards}
+@keyframes ucus{from{transform:translate(-50%,0);opacity:1}to{transform:translate(-50%,-90px);opacity:0}}
+#labs{position:fixed;inset:0;pointer-events:none;overflow:hidden}
+.lab{position:absolute;left:0;top:0;transform-origin:50% 100%;border-radius:8px;padding:2px 7px;font-weight:800;font-size:13px;color:#fff;border:1.5px solid #fff;white-space:nowrap;box-shadow:0 1px 3px rgba(0,0,0,.35);will-change:transform}
+.lab::after{content:'';position:absolute;left:50%;bottom:-6px;margin-left:-4px;border:4px solid transparent;border-top-color:#fff;border-bottom:0}
+#count{position:fixed;inset:0 0 38% 0;display:none;align-items:center;justify-content:center;font-size:96px;font-weight:900;text-shadow:0 4px 0 #10202e;pointer-events:none}
+</style>
+<div id="labs"></div>
+<div id="hud">
+  <div class="row">
+    <div class="pill" id="money">₺0</div>
+    <div class="pill" id="load"><small>YOLCU</small>0/8</div>
+    <div class="pill" id="rank"><small>SIRA</small>1/3</div>
+    <div class="pill" id="compl"><small>ŞİKÂYET</small>○○○</div>
+  </div>
+  <div id="route"><div class="line"></div></div>
+  <div id="banner">Sıradaki durak</div>
+  <div id="chips"></div>
+</div>
+<div id="toast"></div>
+<div id="count"></div>
+
+<style>
+.ctl{position:fixed;bottom:calc(env(safe-area-inset-bottom) + 16px);display:none;gap:12px;align-items:flex-end}
+#cl{left:14px}#cr{right:14px;flex-direction:column;align-items:center}
+.btn{border:0;border-radius:50%;color:#fff;font-weight:900;font-family:inherit;background:rgba(16,32,46,.7);box-shadow:0 0 0 3px rgba(255,255,255,.75) inset;touch-action:none}
+.btn:active,.btn.dn{background:rgba(244,180,0,.9);color:#10202e}
+.lane{width:80px;height:80px;font-size:34px}
+#bBrake{width:116px;height:116px;font-size:20px;background:rgba(198,40,40,.82)}
+#bHorn{width:72px;height:72px;font-size:13px}
+#bHorn.cd{opacity:.4}
+#bPause{position:fixed;right:10px;top:calc(env(safe-area-inset-top) + 150px);width:40px;height:40px;font-size:15px;display:none}
+</style>
+<div class="ctl" id="cl"><button class="btn lane" id="bL" aria-label="Sol şerit">◀</button><button class="btn lane" id="bR" aria-label="Sağ şerit">▶</button></div>
+<div class="ctl" id="cr"><button class="btn" id="bHorn">KORNA</button><button class="btn" id="bBrake">FREN</button></div>
+<button class="btn" id="bPause" aria-label="Duraklat">II</button>
+
+<style>
+.ov{position:fixed;inset:0;display:none;align-items:center;justify-content:center;background:rgba(16,32,46,.55);padding:16px;touch-action:pan-y;overflow:auto}
+.ov.on{display:flex}
+.card{background:#fff;color:var(--ink);border-radius:20px;padding:20px;width:min(440px,100%);box-shadow:0 12px 40px rgba(0,0,0,.35);max-height:100%;overflow:auto}
+.card h1{margin:0 0 2px;font-size:30px;letter-spacing:-.5px}
+.card h2{margin:0 0 10px;font-size:22px}
+.plaka{display:inline-block;background:var(--sari);border-radius:8px;padding:3px 10px;font-weight:800;font-size:14px;margin-bottom:12px}
+.card p,.card li{font-size:15px;line-height:1.4}
+.card ul{padding-left:18px;margin:8px 0 14px}
+.big{display:block;width:100%;border:0;border-radius:14px;padding:14px;font-size:18px;font-weight:800;font-family:inherit;background:var(--sari);color:var(--ink);margin-top:8px}
+.big.sec{background:#e6ebf0}
+.kasa{font-weight:800;font-size:17px;margin:6px 0 10px}
+.up{display:flex;align-items:center;gap:10px;padding:10px 0;border-top:1px solid #e3e8ee}
+.up .t{flex:1}.up b{display:block;font-size:16px}.up span{font-size:13px;color:#536373}
+.up .lv{font-size:13px;letter-spacing:2px;color:var(--mavi)}
+.up button{border:0;border-radius:12px;padding:10px 12px;font-weight:800;font-family:inherit;background:var(--mavi);color:#fff;min-width:86px;font-size:15px}
+.up button:disabled{background:#c9d2db;color:#6b7a88}
+.sat{display:flex;justify-content:space-between;padding:7px 0;border-top:1px solid #e3e8ee;font-size:16px}
+.sat b{font-weight:800}.sat.top{border-top:2px solid var(--ink);font-size:19px}
+</style>
+<div class="ov on" id="ovMenu"><div class="card">
+  <h1>Dolmuş Yarışı</h1><div class="plaka">GEBZE – HAREM</div>
+  <ul>
+    <li>Sağ şeride geç, el kaldıran yolcunun yanında <b>FREN</b>'e basılı tut: biner.</li>
+    <li>Yolcunun başındaki tabela ineceği durağı gösterir. O durakta dur, parayı al.</li>
+    <li>Durağı kaçırırsan şikâyet yersin. Üç şikâyette sefer biter.</li>
+    <li>Rakip dolmuşlar senden önce varırsa yolcuyu kapar.</li>
+  </ul>
+  <div class="kasa" id="mKasa">Kasa: ₺0</div>
+  <button class="big" id="mGo">Sefere çık</button>
+  <button class="big sec" id="mGar">Garaj</button>
+</div></div>
+<div class="ov" id="ovGar"><div class="card">
+  <h2>Garaj</h2><div class="kasa" id="gKasa">Kasa: ₺0</div>
+  <div id="gList"></div>
+  <button class="big sec" id="gBack">Geri</button>
+</div></div>
+<div class="ov" id="ovEnd"><div class="card">
+  <h2 id="eTitle">Harem'e vardın</h2>
+  <div id="eRows"></div>
+  <button class="big" id="eGo">Yeni sefer</button>
+  <button class="big sec" id="eGar">Garaj</button>
+</div></div>
+<div class="ov" id="ovPause"><div class="card">
+  <h2>Mola</h2>
+  <button class="big" id="pGo">Devam et</button>
+  <button class="big sec" id="pMenu">Seferi bırak</button>
+</div></div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script>
+(()=>{
+'use strict';
+const $=id=>document.getElementById(id);
+if(!window.THREE){$('ovMenu').querySelector('.card').innerHTML='<h2>Oyun yüklenemedi</h2><p>3D kütüphanesi açılamadı. Sayfayı yenileyip tekrar dene.</p>';return;}
+
+/* ---------- Hat ve ayarlar ---------- */
+const STOPS=['Gebze','Çayırova','Tuzla','İçmeler','Pendik','Kartal','Cevizli','Maltepe','Küçükyalı','Bostancı','Kozyatağı','Göztepe','Uzunçayır','Harem'];
+const N=STOPS.length, SEG=340, S0=40, ZONE=22, BUS=5.2;
+const stopS=i=>S0+i*SEG, END=stopS(N-1), LEN=END+180;
+const LX=[-3.5,0,3.5];
+const stopCol=i=>`hsl(${(i*47+10)%360},68%,40%)`;
+const rnd=(a,b)=>a+Math.random()*(b-a), clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
+const TR=s=>s.toLocaleUpperCase('tr');
+
+const KEY='dolmus_yarisi_v1';
+let save={bank:0,up:{motor:0,fren:0,koltuk:0,korna:0},sefer:0,best:0};
+try{const j=JSON.parse(localStorage.getItem(KEY)||'null');if(j&&j.up){save.bank=j.bank|0;save.sefer=j.sefer|0;save.best=j.best|0;Object.assign(save.up,j.up);}}catch(e){}
+const persist=()=>{try{localStorage.setItem(KEY,JSON.stringify(save));}catch(e){}};
+
+const UPG={
+  motor:{ad:'Motor',acik:'Daha yüksek hız, daha iyi kalkış',max:4},
+  fren:{ad:'Fren',acik:'Daha kısa durma mesafesi',max:4},
+  koltuk:{ad:'Koltuk',acik:'Daha çok yolcu: 8 → 14',max:3},
+  korna:{ad:'Havalı korna',acik:'Korna daha sık çalar',max:2}
+};
+const COST=[300,700,1500,3000];
+const maxV=()=>24+2.5*save.up.motor, accel=()=>7+1.2*save.up.motor, brakeD=()=>14+3*save.up.fren;
+const cap=()=>8+2*save.up.koltuk, hornCd=()=>8-2*save.up.korna;
+const fare=(from,to)=>15+9*Math.max(1,to-from);
+
+/* ---------- Ses ---------- */
+let AC=null,eng=null,engG=null;
+function audioInit(){
+  if(AC){if(AC.state==='suspended')AC.resume().catch(()=>{});return;}
+  try{
+    AC=new (window.AudioContext||window.webkitAudioContext)();
+    eng=AC.createOscillator();eng.type='sawtooth';eng.frequency.value=55;
+    const f=AC.createBiquadFilter();f.type='lowpass';f.frequency.value=320;
+    engG=AC.createGain();engG.gain.value=0;
+    eng.connect(f);f.connect(engG);engG.connect(AC.destination);eng.start();
+  }catch(e){AC=null;}
+}
+function tone(fr,dur,type,vol,delay){
+  if(!AC)return;try{
+    const t=AC.currentTime+(delay||0),o=AC.createOscillator(),g=AC.createGain();
+    o.type=type||'sine';o.frequency.value=fr;g.gain.setValueAtTime(vol||.15,t);g.gain.exponentialRampToValueAtTime(.001,t+dur);
+    o.connect(g);g.connect(AC.destination);o.start(t);o.stop(t+dur+.02);
+  }catch(e){}
+}
+const sCoin=()=>{tone(988,.09,'square',.07);tone(1319,.16,'square',.07,.08);};
+const sBoard=()=>tone(520,.1,'triangle',.14);
+const sBell=()=>{tone(1568,.25,'sine',.16);tone(1568,.3,'sine',.16,.3);};
+const sHorn=()=>{tone(392,.4,'square',.09);tone(494,.4,'square',.09);};
+const sBad=()=>{tone(180,.3,'sawtooth',.14);tone(120,.35,'sawtooth',.14,.12);};
+function sCrash(){
+  if(!AC)return;try{
+    const n=AC.sampleRate*.3,b=AC.createBuffer(1,n,AC.sampleRate),d=b.getChannelData(0);
+    for(let i=0;i<n;i++)d[i]=(Math.random()*2-1)*(1-i/n);
+    const s=AC.createBufferSource(),g=AC.createGain();g.gain.value=.35;s.buffer=b;s.connect(g);g.connect(AC.destination);s.start();
+  }catch(e){}
+}
+const buzz=ms=>{try{navigator.vibrate&&navigator.vibrate(ms);}catch(e){}};
+

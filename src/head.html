@@ -99,7 +99,8 @@ canvas#c{position:fixed;inset:0;width:100%;height:100%;display:block}
 <div class="ov on" id="ovMenu"><div class="card">
   <h1>Dolmuş Yarışı</h1><div class="plaka">GEBZE – HAREM</div>
   <ul>
-    <li>Sağ şeride geç, el kaldıran yolcunun yanında <b>FREN</b>'e basılı tut: biner.</li>
+    <li>Parmağını ekranda sağa sola kaydırarak ya da oklarla şerit değiştir.</li>
+    <li>Sağ şeritte, el kaldıran yolcunun yanında <b>FREN</b>'e basılı tut: biner.</li>
     <li>Yolcunun başındaki tabela ineceği durağı gösterir. O durakta dur, parayı al.</li>
     <li>Durağı kaçırırsan şikâyet yersin. Üç şikâyette sefer biter.</li>
     <li>Rakip dolmuşlar senden önce varırsa yolcuyu kapar.</li>
@@ -153,7 +154,7 @@ const UPG={
   korna:{ad:'Havalı korna',acik:'Korna daha sık çalar',max:2}
 };
 const COST=[300,700,1500,3000];
-const maxV=()=>24+2.5*save.up.motor, accel=()=>7+1.2*save.up.motor, brakeD=()=>14+3*save.up.fren;
+const maxV=()=>24+2.5*save.up.motor, accel=()=>11.5+1.6*save.up.motor, brakeD=()=>14+3*save.up.fren;
 const cap=()=>8+2*save.up.koltuk, hornCd=()=>8-2*save.up.korna;
 const fare=(from,to)=>15+9*Math.max(1,to-from);
 

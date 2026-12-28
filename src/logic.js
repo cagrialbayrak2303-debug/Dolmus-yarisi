@@ -57,7 +57,7 @@ function stepPlayer(dt,obs){
   const P=G.P,mx=maxV();
   if(G.state==='run'){
     if(input.brake)P.v=Math.max(0,P.v-brakeD()*dt);
-    else P.v=Math.min(mx,P.v+accel()*(1-.65*P.v/mx)*dt);
+    else P.v=Math.min(mx,P.v+accel()*(1-.45*P.v/mx)*dt);
   }else P.v=Math.max(0,P.v-Math.max(brakeD(),P.v*P.v/(2*Math.max(1,RAMP0-4-P.s)))*dt);
   P.s+=P.v*dt;
   const dx=LX[P.lane]-P.x,st=10*dt;P.x+=Math.abs(dx)<st?dx:Math.sign(dx)*st;
@@ -139,7 +139,7 @@ function stepRival(r,dt,obs){
   }else if(r.lane!==want&&r.stop<=0){
     const c=r.lane+Math.sign(want-r.lane);if(r.lc<=0&&freeLane(r,c,8,30,obs)){r.lane=c;r.lc=1.2;}
   }
-  r.v+=clamp(vt-r.v,-13*dt,8*dt);if(r.v<0)r.v=0;r.s+=r.v*dt;
+  r.v+=clamp(vt-r.v,-13*dt,9.5*dt);if(r.v<0)r.v=0;r.s+=r.v*dt;
   const dx=LX[r.lane]-r.x,st=7*dt;r.x+=Math.abs(dx)<st?dx:Math.sign(dx)*st;
   if(r.s>=END-ZONE&&!r.done){r.done=true;G.finished++;}
   if(r.s>RAMP1+7.5){r.fin=true;r.g.visible=false;r.s=END+500;r.x=99;}
@@ -336,9 +336,11 @@ press($('bL'),()=>lane(-1));press($('bR'),()=>lane(1));press($('bHorn'),horn);
 const bb=$('bBrake');
 bb.addEventListener('pointerdown',e=>{e.preventDefault();try{bb.setPointerCapture(e.pointerId);}catch(_){}input.brake=true;bb.classList.add('dn');});
 ['pointerup','pointercancel','lostpointercapture'].forEach(n=>bb.addEventListener(n,()=>{input.brake=false;bb.classList.remove('dn');}));
-let swX=null;const cv=$('c');
-cv.addEventListener('pointerdown',e=>{swX=e.clientX;});
-cv.addEventListener('pointerup',e=>{if(swX!==null){const dx=e.clientX-swX;if(Math.abs(dx)>28)lane(Math.sign(dx));}swX=null;});
+// parmağı ekranda sağa sola kaydırınca dolmuş şerit değiştirir; her ~1/6 ekran genişliği bir şerit
+let dragId=null,dragX=0,dragLane=1;const cv=$('c');
+cv.addEventListener('pointerdown',e=>{if(!G.P)return;dragId=e.pointerId;dragX=e.clientX;dragLane=G.P.lane;try{cv.setPointerCapture(e.pointerId);}catch(_){}});
+cv.addEventListener('pointermove',e=>{if(e.pointerId!==dragId||!G.P||G.state!=='run')return;const P=G.P,step=Math.max(44,window.innerWidth*.16),nl=clamp(dragLane+Math.round((e.clientX-dragX)/step),0,2);if(nl!==P.lane){P.from=P.lane;P.lane=nl;}});
+['pointerup','pointercancel'].forEach(n=>cv.addEventListener(n,e=>{if(e.pointerId===dragId)dragId=null;}));
 window.addEventListener('keydown',e=>{
   if(e.repeat)return;const k=e.key.toLowerCase();
   if(k==='arrowleft'||k==='a')lane(-1);else if(k==='arrowright'||k==='d')lane(1);

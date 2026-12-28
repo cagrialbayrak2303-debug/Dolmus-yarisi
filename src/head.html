@@ -180,7 +180,24 @@ function tone(fr,dur,type,vol,delay){
 const sCoin=()=>{tone(988,.09,'square',.07);tone(1319,.16,'square',.07,.08);};
 const sBoard=()=>tone(520,.1,'triangle',.14);
 const sBell=()=>{tone(1568,.25,'sine',.16);tone(1568,.3,'sine',.16,.3);};
-const sHorn=()=>{tone(392,.4,'square',.09);tone(494,.4,'square',.09);};
+// dolmuş kornası: çift borulu (pes+tiz) elektrikli korna; genizden, cızırtılı, hafif pes başlayıp oturan iki vuruş: "dıt-düüt"
+function hornBlast(t0,dur){
+  const out=AC.createGain(),sh=AC.createWaveShaper(),hp=AC.createBiquadFilter(),f1=AC.createBiquadFilter(),f2=AC.createBiquadFilter(),mix=AC.createGain();
+  const cv=new Float32Array(512);for(let i=0;i<512;i++){const x=i/255.5-1;cv[i]=Math.tanh(x*3.2);}sh.curve=cv;
+  hp.type='highpass';hp.frequency.value=260;
+  f1.type='peaking';f1.frequency.value=1900;f1.Q.value=1.4;f1.gain.value=11;
+  f2.type='peaking';f2.frequency.value=3300;f2.Q.value=2;f2.gain.value=7;
+  const lp=AC.createBiquadFilter();lp.type='lowpass';lp.frequency.value=5200;
+  mix.connect(sh);sh.connect(hp);hp.connect(f1);f1.connect(f2);f2.connect(lp);lp.connect(out);out.connect(AC.destination);
+  out.gain.setValueAtTime(0,t0);out.gain.linearRampToValueAtTime(.2,t0+.012);out.gain.setValueAtTime(.2,t0+dur-.03);out.gain.linearRampToValueAtTime(0,t0+dur);
+  // titreşim (diyafram cızırtısı)
+  const trem=AC.createOscillator(),tg=AC.createGain();trem.frequency.value=37;tg.gain.value=.035;trem.connect(tg);tg.connect(out.gain);trem.start(t0);trem.stop(t0+dur+.02);
+  for(const base of[412,518]){for(const det of[-5,6]){
+    const o=AC.createOscillator(),g=AC.createGain();o.type='sawtooth';o.detune.value=det;
+    o.frequency.setValueAtTime(base*.93,t0);o.frequency.exponentialRampToValueAtTime(base,t0+.05);o.frequency.setValueAtTime(base,t0+dur-.04);o.frequency.exponentialRampToValueAtTime(base*.96,t0+dur);
+    g.gain.value=.3;o.connect(g);g.connect(mix);o.start(t0);o.stop(t0+dur+.02);}}
+}
+const sHorn=()=>{if(!AC)return;try{const t=AC.currentTime+.01;hornBlast(t,.13);hornBlast(t+.2,.42);}catch(e){}};
 const sBad=()=>{tone(180,.3,'sawtooth',.14);tone(120,.35,'sawtooth',.14,.12);};
 function sCrash(){
   if(!AC)return;try{

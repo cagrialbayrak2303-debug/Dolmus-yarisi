@@ -66,10 +66,10 @@ function stepPlayer(dt,obs){
   for(const o of obs){
     if(o===P)continue;const dz=o.s-P.s,L=(o.len+BUS)/2;
     if(Math.abs(dz)<L&&Math.abs(o.x-P.x)<1.9){
-      if(Math.abs(P.x-LX[P.lane])>.8&&Math.abs(dz)<L-.7&&P.from!==P.lane){P.lane=P.from;if(P.inv<=0){P.inv=.6;G.shake=.15;buzz(30);toast('Şerit dolu!',700);}}
+      if(Math.abs(P.x-LX[P.lane])>.8&&Math.abs(dz)<L-.7&&P.from!==P.lane){P.lane=P.from;if(P.inv<=0){P.inv=.6;G.shake=.15;buzz(30);toast('Şerit dolu!',700);for(let k=0;k<12;k++)emit(P.x+Math.sign(o.x-P.x)*1.05,rnd(.6,1.3),-P.s+rnd(-2,2),rnd(-2,2),rnd(.5,4),P.v+rnd(-3,3),rnd(.3,.6),.05,1,6);}}
       else if(dz>0){
         const rel=P.v-o.v;P.s=o.s-L-.02;P.v=Math.max(0,Math.min(P.v,o.v)*(rel>5?.6:1));
-        if(rel>5&&P.inv<=0){for(let k=0;k<14;k++)emit(P.x+rnd(-.9,.9),rnd(.4,1.4),-P.s-2.5,rnd(-2,2),rnd(.5,2.5),rnd(-1,3),rnd(.6,1.1),.6,.4,rnd(.5,.9));P.inv=1.2;G.shake=.4;sCrash();buzz(120);G.earn-=20;toast('Çarptın! −₺20');}
+        if(rel>5&&P.inv<=0){for(let k=0;k<26;k++)emit(P.x+rnd(-.9,.9),rnd(.5,1.1),-P.s-2.7,rnd(-5,5),rnd(1,6),rnd(-2,7)+o.v,rnd(.35,.8),.06,1,6);for(let k=0;k<14;k++)emit(P.x+rnd(-.9,.9),rnd(.4,1.4),-P.s-2.5,rnd(-2,2),rnd(.5,2.5),rnd(-1,3),rnd(.6,1.1),.6,.4,rnd(.5,.9));P.inv=1.2;G.shake=.4;sCrash();buzz(120);G.earn-=20;toast('Çarptın! −₺20');}
       }else{o.s=P.s-L-.02;o.v=Math.min(o.v,P.v);}
     }
   }
@@ -249,7 +249,7 @@ function render(){
   cam.lookAt(x*.8+.8,port?1.7:1.5,-s-(port?13:18));cam.updateMatrixWorld();
   sky.position.copy(cam.position);skyU.time.value=G.t;
   aimSun(0,-s-48);
-  seaU.uT.value=G.t;
+  seaU.uT.value=G.t;POST.blur=P&&G.state==='run'?.04*clamp((P.v-14)/16,0,1):0;
   drawFrame();
 }
 /* kare süresi uzarsa kaliteyi kademeli düşür */
@@ -359,7 +359,7 @@ function frame(t){
   update(dt);render();quality((t-lastRaw)/1000||0);lastRaw=t;
   if(!window.__noLoop)requestAnimationFrame(frame);
 }
-window.__game={scene,cam,renderer,setTOD,G,save,update,render,newRun,input,lane,horn,stopS,END,STOPS};
+window.__game={scene,cam,renderer,setTOD,drawFrame:()=>drawFrame(),G,save,update,render,newRun,input,lane,horn,stopS,END,STOPS};
 menu();requestAnimationFrame(frame);
 })();
 </script>

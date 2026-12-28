@@ -19,8 +19,8 @@ function newRun(){
   clearRun();setTOD(save.sefer);
   G.earn=0;G.carried=0;G.compl=0;G.finished=0;G.shake=0;G.t=0;
   const hard=Math.min(save.sefer,8);
-  G.P={s:stopS(0),x:LX[2],lane:2,from:2,v:0,len:BUS,pass:[],passed:0,bt:0,inv:0,horn:0,full:0,bell:-1,g:makeDolmus(0xd9a300,0x10202e,0,4,true)};
-  const rc=[[0x2a68b8,0xd8d8d6,-12,1,25.4,1],[0xcfcfcc,0xb52f2b,-30,1,24.4,2]];
+  G.P={s:stopS(0),x:LX[2],lane:2,from:2,v:0,len:BUS,pass:[],passed:0,bt:0,inv:0,horn:0,full:0,bell:-1,g:makeDolmus(0x3f9fd6,0xf2f2f0,0,4,true)};
+  const rc=[[0xd9d4c2,0x2a6a3c,-12,1,25.4,1],[0xcfcfcc,0xb52f2b,-30,1,24.4,2]];
   for(const r of rc)G.R.push({s:stopS(0)+r[2],x:LX[r[3]],lane:r[3],v:0,cr:r[4]+hard*.45,len:BUS,load:0,cap:9,stop:0,next:1,did:false,fin:false,lc:0,g:makeDolmus(r[0],r[1],r[5],3),bl:0,hd:-1});
   for(let i=0;i<N-1;i++){
     const k=i===0?4:2+((Math.random()*3)|0);
@@ -156,7 +156,7 @@ function stepCars(dt,obs){
 }
 function horn(){
   const P=G.P;if(G.state!=='run'||P.horn>0)return;
-  P.horn=hornCd();sHorn();
+  P.horn=hornCd();
   const obs=[P].concat(G.R,G.C);
   for(const c of G.C){
     const d=c.s-P.s;
@@ -202,6 +202,7 @@ function update(dt){
   for(const o of G.O){o.g.visible=o.s<RAMP1+7&&o.s-P.s<560;o.g.position.set(o.x,rampY(o.s),-o.s);o.g.rotation.x=o.s>RAMP0&&o.s<RAMP1?-RAMPA:0;}
   for(const w of G.W){if(w.gone)continue;const d=w.s-P.s;w.g.visible=d>-25&&d<420;if(w.g.visible&&d<120)w.g.userData.arm.rotation.z=.12+Math.sin(G.t*8+w.ph)*.42;}
   labels();
+  if(hornHeld){if(G.state!=='run')hornOff();else if(P.horn<=0)horn();}
   fx(dt);
   if(engG&&AC){engG.gain.value=G.state==='run'?.035:.012;eng.frequency.value=48+P.v*3.4;}
   hud(false);
@@ -270,7 +271,7 @@ let hudT=0,lastChips='';
 function buildRoute(){
   const el=$('route');el.querySelectorAll('.tick,.dot').forEach(e=>e.remove());
   for(let i=0;i<N;i++){const t=document.createElement('div');t.className='tick';t.style.left=(i/(N-1)*100)+'%';el.appendChild(t);}
-  const cols=['#2f7fd8','#f0f0f0','#f4b400'];
+  const cols=['#d9d4c2','#f0f0f0','#3f9fd6'];
   G.dots=cols.map(c=>{const d=document.createElement('div');d.className='dot';d.style.background=c;el.appendChild(d);return d;});
 }
 function hud(force){
@@ -324,7 +325,7 @@ function go(){audioInit();show('');newRun();}
 $('mGo').onclick=go;$('eGo').onclick=go;
 $('mGar').onclick=()=>garage('ovMenu');$('eGar').onclick=()=>garage('ovEnd');
 $('gBack').onclick=()=>{if(garBack==='ovEnd')showEnd();else menu();};
-function pause(){if(G.state==='run'||G.state==='count'){G.prev=G.state;G.state='pause';input.brake=false;$('bBrake').classList.remove('dn');show('ovPause');}}
+function pause(){hornOff();if(G.state==='run'||G.state==='count'){G.prev=G.state;G.state='pause';input.brake=false;$('bBrake').classList.remove('dn');show('ovPause');}}
 $('bPause').onclick=pause;
 $('pGo').onclick=()=>{G.state=G.prev||'run';show('');};
 $('pMenu').onclick=()=>{save.bank=Math.max(0,save.bank+G.earn);persist();menu();};
@@ -332,7 +333,14 @@ $('pMenu').onclick=()=>{save.bank=Math.max(0,save.bank+G.earn);persist();menu();
 /* ---------- Kontroller ---------- */
 function lane(d){const P=G.P;if(!P||G.state!=='run')return;const nl=clamp(P.lane+d,0,2);if(nl!==P.lane){P.from=P.lane;P.lane=nl;}}
 function press(el,fn){el.addEventListener('pointerdown',e=>{e.preventDefault();fn();});}
-press($('bL'),()=>lane(-1));press($('bR'),()=>lane(1));press($('bHorn'),horn);
+press($('bL'),()=>lane(-1));press($('bR'),()=>lane(1));
+// korna basılı tutuldukça çalar; önündekileri savma etkisi bekleme süresi doldukça yinelenir
+let hornHeld=false;
+function hornOn(){if(hornHeld||G.state!=='run')return;hornHeld=true;audioInit();hornStart();horn();$('bHorn').classList.add('dn');}
+function hornOff(){if(!hornHeld)return;hornHeld=false;hornStop();$('bHorn').classList.remove('dn');}
+const bh_=$('bHorn');
+bh_.addEventListener('pointerdown',e=>{e.preventDefault();try{bh_.setPointerCapture(e.pointerId);}catch(_){}hornOn();});
+['pointerup','pointercancel','lostpointercapture'].forEach(n=>bh_.addEventListener(n,hornOff));
 const bb=$('bBrake');
 bb.addEventListener('pointerdown',e=>{e.preventDefault();try{bb.setPointerCapture(e.pointerId);}catch(_){}input.brake=true;bb.classList.add('dn');});
 ['pointerup','pointercancel','lostpointercapture'].forEach(n=>bb.addEventListener(n,()=>{input.brake=false;bb.classList.remove('dn');}));
@@ -345,9 +353,9 @@ window.addEventListener('keydown',e=>{
   if(e.repeat)return;const k=e.key.toLowerCase();
   if(k==='arrowleft'||k==='a')lane(-1);else if(k==='arrowright'||k==='d')lane(1);
   else if(k===' '||k==='arrowdown'||k==='s'){input.brake=true;e.preventDefault();}
-  else if(k==='h'||k==='arrowup'||k==='w')horn();
+  else if(k==='h'||k==='arrowup'||k==='w')hornOn();
 });
-window.addEventListener('keyup',e=>{const k=e.key.toLowerCase();if(k===' '||k==='arrowdown'||k==='s')input.brake=false;});
+window.addEventListener('keyup',e=>{const k=e.key.toLowerCase();if(k===' '||k==='arrowdown'||k==='s')input.brake=false;if(k==='h'||k==='arrowup'||k==='w')hornOff();});
 document.addEventListener('contextmenu',e=>e.preventDefault());
 document.addEventListener('dblclick',e=>e.preventDefault());
 document.addEventListener('visibilitychange',()=>{if(document.hidden)pause();});

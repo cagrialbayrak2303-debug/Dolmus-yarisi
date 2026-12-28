@@ -766,7 +766,7 @@ hazy(seaMat,.34,.55);
   const sg=new THREE.Mesh(new THREE.PlaneGeometry(11,1.7),new THREE.MeshStandardMaterial({map:textTex('HAREM',1024,160,'#1f55a5','#ffffff',128,'#ffffff'),roughness:.5}));
   sg.position.set(cx,7.1,-(z0-.3));scene.add(sg);
   for(const p of[[cx-12.4,7.1],[cx+12.4,7.1]])mesh(new THREE.BoxGeometry(.12,1.4,.12),S(steel,.6,.4)).position.set(p[0],6.6,-(z0-.3));
-  [[0xe9e6dc,0x2a6a3c,4,3],[0xd8a900,0x10202e,5,5],[0x2f74c9,0xf2f2f2,6,2]].forEach((b,i)=>{const d=makeDolmus(b[0],b[1],b[2],b[3]);d.position.set(cx-5.8+i*6.5,.02,-(z0+14+i*1.5));d.rotation.y=Math.PI;});
+  [[0x3f9fd6,0xf2f2f0,4,3],[0xcfcfcc,0xb52f2b,5,5],[0x3f9fd6,0xf2f2f0,6,2]].forEach((b,i)=>{const d=makeDolmus(b[0],b[1],b[2],b[3]);d.position.set(cx-5.8+i*6.5,.02,-(z0+14+i*1.5));d.rotation.y=Math.PI;});
   // feribot
   const fb=merge([bx(64,5,13,0,1.2,0,0xe8e8e4),bx(64.2,1.6,13.2,0,-.6,0,0x1c2c3c),bx(64.2,.35,13.2,0,.4,0,0xb8322b),bx(40,3,10.5,-2,5.2,0,0xf0f0ec),bx(40.2,1,10.7,-2,5.3,0,0x1b2732),bx(14,2.6,8,-8,8,0,0xf0f0ec),bx(14.2,.9,8.2,-8,8.2,0,0x1b2732),
     bx(64.3,.7,13.3,0,2.3,0,0x1b2732),bx(40.3,.5,10.8,-2,4.3,0,0x25313c),bx(30,.25,10.9,-2,6.5,0,0xc9a227),cyl(1.4,1.7,4.4,12,4,9.4,0,0xb8322b),cyl(1.45,1.45,.9,12,4,11.2,0,0x15181b),bx(.12,4,.12,-12,11,0,0x3a3d41)]);

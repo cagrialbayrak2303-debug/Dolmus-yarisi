@@ -11,6 +11,7 @@
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="Dolmuş">
+<meta name="leaderboard-api" content="">
 <meta name="claude:search" content="Dolmuş Yarışı, Gebze–Harem hattında geçen 3D bir dolmuş yarış oyunu. Oyuncu şerit değiştirip rakip dolmuşlardan önce yolcu toplar, yolcuları inecekleri durakta bırakır ve kazandığı parayla aracını güçlendirir. Üç şeritli yol, duraklar ve trafik içeren bir minibüs sürüş ve yolcu taşıma oyunu.">
 <style>
 :root{--ink:#10202e;--sari:#f4b400;--mavi:#2f7fd8;--kirmizi:#e04545;--cam:rgba(16,32,46,.72)}
@@ -32,7 +33,12 @@ canvas#c{position:fixed;inset:0;width:100%;height:100%;display:block}
 #route .line{position:absolute;left:0;right:0;top:10px;height:3px;background:rgba(16,32,46,.55);border-radius:2px}
 #route .tick{position:absolute;top:6px;width:3px;height:11px;background:#fff;border-radius:2px;transform:translateX(-1px);opacity:.85}
 #route .dot{position:absolute;top:4px;width:15px;height:15px;border-radius:50%;border:2px solid #fff;transform:translateX(-7px)}
-#banner{margin:6px auto 0;width:min(96%,400px);background:var(--cam);border-radius:12px;padding:6px 8px;font-weight:700;font-size:14px;text-align:center;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#trip{display:flex;gap:5px;margin:7px auto 0;width:min(100%,470px)}
+#clock{background:var(--cam);padding:6px;border-radius:10px;font:bold 14px monospace;align-self:center}
+#clock.urgent{background:#ad261f;color:white}
+#missionHud{width:max-content;max-width:100%;margin:4px auto 0;padding:3px 7px;font-size:11px;background:var(--cam);border-radius:7px}
+#missionHud.ready{background:#236650}
+#banner{flex:1;min-width:0;background:var(--cam);border-radius:12px;padding:6px 8px;font-weight:700;font-size:14px;text-align:center;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 #banner.bell{background:#c62828;animation:nab .5s infinite alternate}
 @keyframes nab{to{transform:scale(1.06)}}
 #chips{display:flex;flex-wrap:wrap;gap:5px;justify-content:center;margin-top:6px}
@@ -55,7 +61,8 @@ canvas#c{position:fixed;inset:0;width:100%;height:100%;display:block}
     <div class="pill" id="compl"><small>ŞİKÂYET</small>○○○</div>
   </div>
   <div id="route"><div class="line"></div></div>
-  <div id="banner">Sıradaki durak</div>
+  <div id="trip"><div id="banner">Sıradaki durak</div><div id="clock" aria-label="Kalan mesai">9:00</div></div>
+  <div id="missionHud"></div>
   <div id="chips"></div>
 </div>
 <div id="toast"></div>
@@ -87,6 +94,9 @@ canvas#c{position:fixed;inset:0;width:100%;height:100%;display:block}
 .card ul{padding-left:18px;margin:8px 0 14px}
 .big{display:block;width:100%;border:0;border-radius:14px;padding:14px;font-size:18px;font-weight:800;font-family:inherit;background:var(--sari);color:var(--ink);margin-top:8px}
 .big.sec{background:#e6ebf0}
+[hidden]{display:none!important}
+.big:disabled{opacity:.55}
+#scores{color:var(--ink)}
 .kasa{font-weight:800;font-size:17px;margin:6px 0 10px}
 .up{display:flex;align-items:center;gap:10px;padding:10px 0;border-top:1px solid #e3e8ee}
 .up .t{flex:1}.up b{display:block;font-size:16px}.up span{font-size:13px;color:#536373}
@@ -94,10 +104,20 @@ canvas#c{position:fixed;inset:0;width:100%;height:100%;display:block}
 .up button{border:0;border-radius:12px;padding:10px 12px;font-weight:800;font-family:inherit;background:var(--mavi);color:#fff;min-width:86px;font-size:15px}
 .up button:disabled{background:#c9d2db;color:#6b7a88}
 .sat{display:flex;justify-content:space-between;padding:7px 0;border-top:1px solid #e3e8ee;font-size:16px}
+.field{display:grid;gap:4px;margin:10px 0;font-size:14px;font-weight:800}
+.field select,.field input{font:inherit;color:var(--ink);background:#f2f5f8;border:1px solid #b8c5d1;border-radius:10px;padding:9px;width:100%;user-select:text;touch-action:auto}
+#mission{min-width:0;font-weight:700}
+.menu-row{display:flex;gap:8px}
+.menu-row>.big{flex:1;min-width:0;font-size:15px}
+#scores li{padding:6px 0}
+#scoreStatus{min-height:1.4em}
+#bPause{top:calc(env(safe-area-inset-top) + 172px)}
+@media(max-width:420px){.pill{padding:6px;font-size:13px}.pill small{font-size:9px;margin-right:2px}.row{gap:3px}.lane{width:60px;height:60px}#bBrake{width:88px;height:88px}#bHorn{width:60px;height:60px}}
+@media(max-height:500px){.lane{width:56px;height:56px}#bBrake{width:66px;height:66px;font-size:14px}#bHorn{width:50px;height:50px;font-size:11px}.ctl{gap:6px}}
 .sat b{font-weight:800}.sat.top{border-top:2px solid var(--ink);font-size:19px}
 </style>
 <div class="ov on" id="ovMenu"><div class="card">
-  <h1>Dolmuş Yarışı</h1><div class="plaka">GEBZE – HAREM</div>
+  <h1>Dolmuş Yarışı</h1><div class="plaka">İSTANBUL · KOCAELİ</div>
   <ul>
     <li>Parmağını ekranda sağa sola kaydırarak ya da oklarla şerit değiştir.</li>
     <li>Sağ şeritte, el kaldıran yolcunun yanında <b>FREN</b>'e basılı tut: biner.</li>
@@ -105,12 +125,17 @@ canvas#c{position:fixed;inset:0;width:100%;height:100%;display:block}
     <li>Durağı kaçırırsan şikâyet yersin. Üç şikâyette sefer biter.</li>
     <li>Rakip dolmuşlar senden önce varırsa yolcuyu kapar.</li>
   </ul>
+  <label class="field">Güzergâh<select id="routeChoice"></select></label>
+  <p id="mission"></p>
   <div class="kasa" id="mKasa">Kasa: ₺0</div>
   <button class="big" id="mGo">Sefere çık</button>
-  <button class="big sec" id="mGar">Garaj</button>
+  <div class="menu-row"><button class="big sec" id="mGar">Garaj</button><button class="big sec" id="mScores">Skorlar</button></div>
+  <label class="field">Görüntü kalitesi<select id="qualityChoice"><option value="auto">Otomatik</option><option value="low">Düşük</option><option value="high">Yüksek</option></select></label>
 </div></div>
 <div class="ov" id="ovGar"><div class="card">
   <h2>Garaj</h2><div class="kasa" id="gKasa">Kasa: ₺0</div>
+  <label class="field">Dolmuş rengi<select id="paintChoice"></select></label>
+  <button class="big sec" id="paintBuy" hidden>Rengi aç</button>
   <div id="gList"></div>
   <button class="big sec" id="gBack">Geri</button>
 </div></div>
@@ -118,12 +143,27 @@ canvas#c{position:fixed;inset:0;width:100%;height:100%;display:block}
   <h2 id="eTitle">Harem'e vardın</h2>
   <div id="eRows"></div>
   <button class="big" id="eGo">Yeni sefer</button>
-  <button class="big sec" id="eGar">Garaj</button>
+  <div class="menu-row"><button class="big sec" id="eGar">Garaj</button><button class="big sec" id="eScores">Skorlar</button></div>
+  <button class="big sec" id="eMenu">Ana menü</button>
 </div></div>
 <div class="ov" id="ovPause"><div class="card">
   <h2>Mola</h2>
   <button class="big" id="pGo">Devam et</button>
+  <button class="big sec" id="pSound">Sesi kapat</button>
   <button class="big sec" id="pMenu">Seferi bırak</button>
+</div></div>
+
+<div class="ov" id="ovScores"><div class="card">
+  <h2>Skorlar</h2>
+  <label class="field">Güzergâh<select id="scoreRoute"></select></label>
+  <div class="kasa" id="localBest"></div>
+  <p id="scoreStatus" role="status"></p>
+  <ol id="scores"></ol>
+  <form id="scoreForm" hidden>
+    <label class="field">Oyuncu adı<input id="scoreName" minlength="2" maxlength="24" required autocomplete="nickname"></label>
+    <button class="big" id="scoreSend" type="submit">En iyi skorumu gönder</button>
+  </form>
+  <button class="big sec" id="scoreBack">Geri</button>
 </div></div>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
@@ -142,43 +182,107 @@ const stopCol=i=>`hsl(${(i*47+10)%360},68%,40%)`;
 const rnd=(a,b)=>a+Math.random()*(b-a), clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
 const TR=s=>s.toLocaleUpperCase('tr');
 
+const ROUTES={
+  full:{first:0,last:13,seconds:540,target:12,bonus:320,tod:null},
+  east:{first:0,last:5,seconds:230,target:6,bonus:170,tod:0},
+  coast:{first:5,last:9,seconds:200,target:5,bonus:150,tod:1},
+  evening:{first:9,last:13,seconds:200,target:4,bonus:180,tod:2}
+};
+const routeName=r=>STOPS[r.first]+' – '+STOPS[r.last];
+const PAINTS={
+  blue:{name:'Hat mavisi',body:0x3f9fd6,stripe:0xf2f2f0,cost:0},
+  red:{name:'Bordo',body:0x9f263a,stripe:0xffe4b3,cost:420},
+  green:{name:'Petrol yeşili',body:0x15736d,stripe:0xf5d374,cost:560},
+  cream:{name:'Krem',body:0xe6d9b9,stripe:0x566778,cost:720}
+};
 const KEY='dolmus_yarisi_v1';
-let save={bank:0,up:{motor:0,fren:0,koltuk:0,korna:0},sefer:0,best:0};
-try{const j=JSON.parse(localStorage.getItem(KEY)||'null');if(j&&j.up){save.bank=j.bank|0;save.sefer=j.sefer|0;save.best=j.best|0;Object.assign(save.up,j.up);}}catch(e){}
+const save={
+  bank:0,up:{motor:0,fren:0,koltuk:0,korna:0,lastik:0},sefer:0,best:0,
+  route:'full',paint:'blue',paints:['blue'],quality:'auto',muted:false,
+  records:{},scoreId:'',scoreName:''
+};
 const persist=()=>{try{localStorage.setItem(KEY,JSON.stringify(save));}catch(e){}};
 
 const UPG={
   motor:{ad:'Motor',acik:'Daha yüksek hız, daha iyi kalkış',max:4},
   fren:{ad:'Fren',acik:'Daha kısa durma mesafesi',max:4},
   koltuk:{ad:'Koltuk',acik:'Daha çok yolcu: 8 → 14',max:3},
-  korna:{ad:'Havalı korna',acik:'Korna daha sık çalar',max:2}
+  korna:{ad:'Havalı korna',acik:'Korna daha sık çalar',max:2},
+  lastik:{ad:'Lastik',acik:'Şerit değiştirirken daha hızlı tepki',max:3}
 };
 const COST=[300,700,1500,3000];
+function loadSave(){
+  try{
+    const old=JSON.parse(localStorage.getItem(KEY)||'null');
+    if(!old||typeof old!=='object')return;
+    for(const key of ['bank','sefer','best']){
+      if(Number.isSafeInteger(old[key])&&old[key]>=0)save[key]=old[key];
+    }
+    for(const [key,upgrade] of Object.entries(UPG)){
+      if(Number.isInteger(old.up?.[key]))save.up[key]=clamp(old.up[key],0,upgrade.max);
+    }
+    if(Object.hasOwn(ROUTES,old.route))save.route=old.route;
+    if(Array.isArray(old.paints)){
+      save.paints.push(...Object.keys(PAINTS).filter(key=>key!=='blue'&&old.paints.includes(key)));
+    }
+    if(save.paints.includes(old.paint))save.paint=old.paint;
+    if(['auto','low','high'].includes(old.quality))save.quality=old.quality;
+    save.muted=old.muted===true;
+    for(const key of Object.keys(ROUTES)){
+      if(Number.isSafeInteger(old.records?.[key])&&old.records[key]>0)save.records[key]=old.records[key];
+    }
+    if(typeof old.scoreId==='string'&&/^[a-f0-9-]{36}$/.test(old.scoreId))save.scoreId=old.scoreId;
+    if(typeof old.scoreName==='string')save.scoreName=old.scoreName.slice(0,24);
+  }catch(e){}
+}
+loadSave();
 const maxV=()=>24+2.5*save.up.motor, accel=()=>11.5+1.6*save.up.motor, brakeD=()=>14+3*save.up.fren;
 const cap=()=>8+2*save.up.koltuk, hornCd=()=>8-2*save.up.korna;
 const fare=(from,to)=>15+9*Math.max(1,to-from);
 
 /* ---------- Ses ---------- */
-let AC=null,eng=null,engG=null;
+let AC=null,eng=null,engG=null,engineFilter=null,audioOut=null,roadAudio=null;
+const reducedMotion=window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+function setEngine(speed,running,braking){
+  if(!AC||!engG)return;
+  const now=AC.currentTime;
+  const rpm=(speed*9.5)%115;
+  eng.frequency.setTargetAtTime(47+rpm*.6+speed*1.4,now,.08);
+  engineFilter.frequency.setTargetAtTime(190+speed*11,now,.12);
+  engG.gain.setTargetAtTime(running?(braking?.014:.028+speed*.0004):0,now,.09);
+  roadAudio.gain.setTargetAtTime(running?Math.min(.035,speed*.0013):0,now,.12);
+}
+function updateSoundButton(){
+  $('pSound').textContent=save.muted?'Sesi aç':'Sesi kapat';
+  if(audioOut)audioOut.gain.setTargetAtTime(save.muted?0:1,AC.currentTime,.03);
+}
 function audioInit(){
   if(AC){if(AC.state==='suspended')AC.resume().catch(()=>{});return;}
   try{
     AC=new (window.AudioContext||window.webkitAudioContext)();
     eng=AC.createOscillator();eng.type='sawtooth';eng.frequency.value=55;
-    const f=AC.createBiquadFilter();f.type='lowpass';f.frequency.value=320;
+    audioOut=AC.createGain();audioOut.gain.value=save.muted?0:1;audioOut.connect(AC.destination);
+    engineFilter=AC.createBiquadFilter();engineFilter.type='lowpass';engineFilter.frequency.value=240;
     engG=AC.createGain();engG.gain.value=0;
-    eng.connect(f);f.connect(engG);engG.connect(AC.destination);eng.start();
+    eng.connect(engineFilter);engineFilter.connect(engG);engG.connect(audioOut);eng.start();
+    const roadBuffer=AC.createBuffer(1,AC.sampleRate,AC.sampleRate);
+    const samples=roadBuffer.getChannelData(0);
+    for(let i=0;i<samples.length;i++)samples[i]=(Math.random()*2-1)*.7;
+    const road=AC.createBufferSource(),filter=AC.createBiquadFilter();
+    road.buffer=roadBuffer;road.loop=true;filter.type='lowpass';filter.frequency.value=420;
+    roadAudio=AC.createGain();roadAudio.gain.value=0;
+    road.connect(filter);filter.connect(roadAudio);roadAudio.connect(audioOut);road.start();
   }catch(e){AC=null;}
 }
 function tone(fr,dur,type,vol,delay){
   if(!AC)return;try{
     const t=AC.currentTime+(delay||0),o=AC.createOscillator(),g=AC.createGain();
     o.type=type||'sine';o.frequency.value=fr;g.gain.setValueAtTime(vol||.15,t);g.gain.exponentialRampToValueAtTime(.001,t+dur);
-    o.connect(g);g.connect(AC.destination);o.start(t);o.stop(t+dur+.02);
+    o.connect(g);g.connect(audioOut);o.start(t);o.stop(t+dur+.02);
   }catch(e){}
 }
 const sCoin=()=>{tone(988,.09,'square',.07);tone(1319,.16,'square',.07,.08);};
-const sBoard=()=>tone(520,.1,'triangle',.14);
+const sBoard=()=>{tone(390,.08,'triangle',.13);tone(590,.12,'triangle',.1,.06);};
 const sBell=()=>{tone(1568,.25,'sine',.16);tone(1568,.3,'sine',.16,.3);};
 // dolmuş kornası: çift borulu elektrikli korna. Her borunun sesi, gerçek kornadaki gibi 2–3,5 kHz'te tepe yapan
 // harmonik dizisinden kurulur; basılı tutuldukça çalar, bırakınca kesilir.
@@ -191,7 +295,7 @@ function hornStart(){
       hornWave=AC.createPeriodicWave(re,im);}
     const t=AC.currentTime,out=AC.createGain(),hp=AC.createBiquadFilter(),lp=AC.createBiquadFilter();
     hp.type='highpass';hp.frequency.value=300;lp.type='lowpass';lp.frequency.value=6500;
-    hp.connect(lp);lp.connect(out);out.connect(AC.destination);
+    hp.connect(lp);lp.connect(out);out.connect(audioOut);
     out.gain.setValueAtTime(0,t);out.gain.linearRampToValueAtTime(.17,t+.018);
     const osc=[];
     for(const base of[418,502])for(const det of[-4,5]){
@@ -205,14 +309,15 @@ function hornStart(){
 function hornStop(){
   if(!hornNodes||!AC)return;const h=hornNodes;hornNodes=null;
   try{const t=AC.currentTime;h.out.gain.cancelScheduledValues(t);h.out.gain.setValueAtTime(h.out.gain.value,t);h.out.gain.linearRampToValueAtTime(0,t+.05);
-    for(const o of h.osc){o.frequency&&o.frequency.cancelScheduledValues(t);o.stop(t+.07);}}catch(e){}
+    h.osc[0].onended=()=>h.out.disconnect();
+    for(const o of h.osc){o.frequency.cancelScheduledValues(t);o.stop(t+.07);}}catch(e){}
 }
 const sBad=()=>{tone(180,.3,'sawtooth',.14);tone(120,.35,'sawtooth',.14,.12);};
 function sCrash(){
   if(!AC)return;try{
     const n=AC.sampleRate*.3,b=AC.createBuffer(1,n,AC.sampleRate),d=b.getChannelData(0);
     for(let i=0;i<n;i++)d[i]=(Math.random()*2-1)*(1-i/n);
-    const s=AC.createBufferSource(),g=AC.createGain();g.gain.value=.35;s.buffer=b;s.connect(g);g.connect(AC.destination);s.start();
+    const s=AC.createBufferSource(),g=AC.createGain();g.gain.value=.35;s.buffer=b;s.connect(g);g.connect(audioOut);s.start();
   }catch(e){}
 }
 const buzz=ms=>{try{navigator.vibrate&&navigator.vibrate(ms);}catch(e){}};
